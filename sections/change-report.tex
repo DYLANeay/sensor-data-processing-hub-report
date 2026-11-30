@@ -51,7 +51,8 @@ measure. \Cref{tab:change-summary} sums up the three changes.
 \label{sec:change-discord}
 
 \textbf{Request.} A new sink that pushes the alerts to a chat webhook (a mock
-was allowed). We chose Discord and send a real HTTPS POST.
+was allowed). We chose Discord and send a real HTTPS POST, the
+\emph{Execute Webhook} request of its API~\cite{discord_webhook_nodate}.
 
 \textbf{What was modified.} In the module view, one new class in Output,
 \texttt{DiscordWebhookSink}, which implements \texttt{IOutputSink}, and one

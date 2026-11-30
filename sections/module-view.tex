@@ -129,7 +129,9 @@ so the latest value must be tracked per type. \texttt{Close()} lets the log
 file be flushed when the hub stops.
 
 \texttt{DiscordWebhookSink} sends one HTTPS POST to the webhook for each
-alert of a reading, and nothing for a reading without alerts. The HTTP call
+alert of a reading, and nothing for a reading without alerts. This is the
+\emph{Execute Webhook} request of Discord, with the alert text in the JSON
+field \texttt{content}~\cite{discord_webhook_nodate}. The HTTP call
 is isolated in the private method \texttt{Send}, which catches every error (a
 non-2xx status such as \texttt{429} when Discord rate-limits us, a timeout, a
 network error), reports it on the error output and lets the hub continue.
@@ -203,9 +205,6 @@ the new values into the running alerters. Only the values can change: if a
 threshold rule was added, removed, reordered or got another sensor type, or
 if the file is invalid, no alerter changes and the reason is reported.
 
-\landscapefigurenopage{uml/module-view/ConfigClassView.png}{Class view of Configuration: the loader, the config types,
-  the three factories, their helper and the threshold reloader.}{fig:class-configuration}
-
 \Cref{lst:config} shows the \texttt{config.json} delivered with the code,
 which is the configuration of the component-and-connector view: two sources,
 a chain of five steps (conversion, smoothing, aggregation of the
@@ -256,5 +255,10 @@ transformation chain in order (with the Celsius to Fahrenheit conversion),
 the sinks and the delay.}
 \label{lst:config}
 \end{listing}
+
+% The landscape page is queued after the listing: queued before it, the
+% page break could fall inside the listing and break \afterpage.
+\landscapefigurenopage{uml/module-view/ConfigClassView.png}{Class view of Configuration: the loader, the config types,
+  the three factories, their helper and the threshold reloader.}{fig:class-configuration}
 
 \end{document}
