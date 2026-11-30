@@ -4,56 +4,57 @@
 \section{Reflection}
 \label{sec:reflection}
 
-Looking back at the two deliveries, the main idea of our architecture worked:
-a central \texttt{Hub} that only knows three interfaces, and factories that
-are the only place naming concrete classes. The Discord sink cost exactly
-what we predicted. But the two other changes showed where our first design
-was too narrow, and this is what we would design differently.
+The main idea of our architecture worked: a central \texttt{Hub} that only
+knows three interfaces, and factories that are the only place naming
+concrete classes. The Discord sink cost exactly what we predicted. The two
+other changes showed where our first design was too narrow.
 
-\textbf{A more general step contract from the start.} We designed
-\texttt{ITransformation} from the three steps we had, which all turn one
-reading into one reading. We never asked what else a step could need to do.
-An aggregation, a filter that drops bad readings, or a step that splits a
-reading all break this assumption. If we had started with ``one reading in,
-zero or more readings out'', the aggregator would have been one class and one
-factory entry, as predicted. The lesson for us: an interface should be
-designed from the changes we expect, not only from the classes we already
-have.
+\textbf{A step contract designed from the expected changes.} We designed
+the interface \texttt{ITransformation} from the three steps we had, which all turn one
+reading into one reading, and never asked what else a step could need to do.
+With ``one reading in, zero or more readings out'' from the start, the
+aggregator would have been one class and one factory entry, as predicted.
+Another option would have been two different interfaces:
+\texttt{ITransformation} kept as it was for the one-to-one steps, and a
+second interface for the steps that produce several readings, such as the
+aggregator. The chain would handle both kinds, and the existing steps would
+not have been touched at all.
 
-\textbf{Plan the binding time of each setting.} We put everything in
-\texttt{config.json} and read it once at startup. This was enough for the
-first delivery, but the structure of the pipeline (which steps, in which
-order) and its parameters (thresholds, window size) do not change at the
-same rate. Today we would separate them, and give the components that hold
-tunable parameters a way to receive new values from the beginning. The
-runtime thresholds would then have been a small change instead of a new
-class, a mutable alerter and a second thread.
+\textbf{A replaceable aggregation function.} \texttt{SensorAggregator} has a
+single method, \texttt{Apply}, which keeps the latest value of each sensor
+and computes the average in the same place, so the average is the only
+aggregation it can do. To have both the average and the median, for example,
+\texttt{Apply} has to be refactored and split in two: one part that collects
+the latest values and one part that computes the aggregate. We would design
+this second part from the start as a replaceable function (a strategy chosen
+in the config file), so a new aggregation is one small class and one config
+value.
 
-\textbf{Do not let I/O block the main loop.} We chose one thread because it
-is simple and deterministic, and we still think it was right for a demo. But
-the first sink that talks to the network already shows the cost: a slow
+\textbf{A binding time for each setting.} We read all of
+\texttt{config.json} once at startup. But the structure of the pipeline
+(which steps, in which order) and its parameters (thresholds, window size)
+do not change at the same rate. Had the alerters been able to receive new
+values from the beginning, the runtime thresholds would have been a small
+change instead of a new class, a mutable alerter and a second thread.
+
+\textbf{No I/O blocking the main loop.} One thread was simple and right for
+a demo, but the first sink that talks to the network shows the cost: a slow
 Discord request stops the dashboard for up to 5 seconds. With more remote
 sinks, or the socket source of \cref{sec:scenario-socket}, we would put a
-queue between \texttt{hub} and the slow parts (producer/consumer), or make
-the remote sinks asynchronous with their own queue.
+queue between \texttt{hub} and the slow parts (producer/consumer).
 
-\textbf{Alerts as their own output.} The Discord sink receives every reading
-and keeps only the ones with alerts. This kept one sink interface, which was
-cheap, but an alert-only consumer would be clearer with a separate alert
-interface, or an observer that is notified when an alert is raised.
-
-\textbf{The sensor type in Core.} \texttt{SensorType} is an enumeration in
-Core, so a new kind of sensor recompiles all six assemblies
-(\cref{sec:scenario-sensor-type}). A sensor type read from the configuration,
-like the unit already is, would make this a configuration change.
+\textbf{Alerts and sensor types.} The Discord sink receives every reading
+and keeps only the ones with alerts: a separate alert interface, or an
+observer notified when an alert is raised, would be clearer.
+\texttt{SensorType} is an enumeration in Core, so a new kind of sensor
+recompiles all six assemblies (\cref{sec:scenario-sensor-type}). Read from
+the configuration, like the unit, it would be a configuration change.
 
 \textbf{Keeping the model in line with the code.} Every change also meant
 updating the UML model in Enterprise Architect and exporting the diagrams
-again, which was a large part of the work of the second delivery. The
-checks between the views helped us find mistakes, but they had to be run again
-after each change, and nothing forces the code and the model to stay in line.
-Next time we would keep
-fewer, smaller diagrams, and check the rules (such as ``Processing never uses
-Output'') automatically, for example with an architecture test.
+again, a large part of the work of the second delivery, and nothing forces
+the code and the model to stay in line. Next time we would keep fewer,
+smaller diagrams and check rules such as ``Processing never uses Output''
+automatically, with an architecture test.
 
 \end{document}
