@@ -1,0 +1,59 @@
+\documentclass[../main-en.tex]{subfiles}
+\begin{document}
+\clearpage
+\section{Reflection}
+\label{sec:reflection}
+
+Looking back at the two deliveries, the main idea of our architecture worked:
+a central \texttt{Hub} that only knows three interfaces, and factories that
+are the only place naming concrete classes. The Discord sink cost exactly
+what we predicted. But the two other changes showed where our first design
+was too narrow, and this is what we would design differently.
+
+\textbf{A more general step contract from the start.} We designed
+\texttt{ITransformation} from the three steps we had, which all turn one
+reading into one reading. We never asked what else a step could need to do.
+An aggregation, a filter that drops bad readings, or a step that splits a
+reading all break this assumption. If we had started with ``one reading in,
+zero or more readings out'', the aggregator would have been one class and one
+factory entry, as predicted. The lesson for us: an interface should be
+designed from the changes we expect, not only from the classes we already
+have.
+
+\textbf{Plan the binding time of each setting.} We put everything in
+\texttt{config.json} and read it once at startup. This was enough for the
+first delivery, but the structure of the pipeline (which steps, in which
+order) and its parameters (thresholds, window size) do not change at the
+same rate. Today we would separate them, and give the components that hold
+tunable parameters a way to receive new values from the beginning. The
+runtime thresholds would then have been a small change instead of a new
+class, a mutable alerter and a second thread.
+
+\textbf{Do not let I/O block the main loop.} We chose one thread because it
+is simple and deterministic, and we still think it was right for a demo. But
+the first sink that talks to the network already shows the cost: a slow
+Discord request stops the dashboard for up to 5 seconds. With more remote
+sinks, or the socket source of \cref{sec:scenario-socket}, we would put a
+queue between \texttt{hub} and the slow parts (producer/consumer), or make
+the remote sinks asynchronous with their own queue.
+
+\textbf{Alerts as their own output.} The Discord sink receives every reading
+and keeps only the ones with alerts. This kept one sink interface, which was
+cheap, but an alert-only consumer would be clearer with a separate alert
+interface, or an observer that is notified when an alert is raised.
+
+\textbf{The sensor type in Core.} \texttt{SensorType} is an enumeration in
+Core, so a new kind of sensor recompiles all six assemblies
+(\cref{sec:scenario-sensor-type}). A sensor type read from the configuration,
+like the unit already is, would make this a configuration change.
+
+\textbf{Keeping the model in line with the code.} Every change also meant
+updating the UML model in Enterprise Architect and exporting the diagrams
+again, which was a large part of the work of the second delivery. The
+checks between the views helped us find mistakes, but they had to be run again
+after each change, and nothing forces the code and the model to stay in line.
+Next time we would keep
+fewer, smaller diagrams, and check the rules (such as ``Processing never uses
+Output'') automatically, for example with an architecture test.
+
+\end{document}
