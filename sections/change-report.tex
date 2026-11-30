@@ -1,0 +1,177 @@
+\documentclass[../main-en.tex]{subfiles}
+\begin{document}
+% Long class names in \texttt: allow a little more stretch instead of
+% lines going into the margin.
+\begingroup
+\setlength{\emergencystretch}{3em}
+\section{Change Report}
+\label{sec:change-report}
+
+After the first delivery, three changes were requested. For each one, this
+section says what was modified, compares the measured cost with the cost we
+predicted in the first delivery, and says which tactic helped and which one
+failed. The predictions come from the scenarios of \cref{sec:modifiability}
+and from \cref{tab:allocation-changes}.
+
+The cost is measured on the production code only (not the tests): the
+classes and files touched, the lines added and removed, and the assemblies
+that have to be recompiled. We also give the elapsed time, from the start of
+the change until it was finished and merged. The three changes were done the
+same day, by the three of us in parallel, so this time is only a rough
+measure. \Cref{tab:change-summary} sums up the three changes.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Summary of the three changes: predicted against measured cost.}
+  \label{tab:change-summary}
+  \begin{tabularx}{\textwidth}{| l | L | L | L |}
+    \hline
+    \textbf{Change} & \textbf{Predicted} & \textbf{Measured} &
+    \textbf{Result} \\
+    \hline
+    Discord sink & 1 class, 1 factory entry, 1 config entry, 3 assemblies,
+    within 4 hours & 1 class (66 lines), 1 factory entry, 1 config entry,
+    3 assemblies, about 1\,h\,45 & as predicted \\
+    \hline
+    Runtime thresholds & a threshold value is a \texttt{config.json} edit and
+    a restart & 1 new class (147 lines), 3 classes changed, 3 assemblies,
+    about 1\,h\,10 & more than predicted: we had not planned a change of
+    binding time \\
+    \hline
+    Aggregator & 1 class, 1 factory entry, 1 config entry, 3 assemblies &
+    first an interface change (6 files), then 1 class (48 lines), 1 factory
+    entry, 1 config entry, 3 assemblies, about 2\,h & more than predicted:
+    the interface had to change \\
+    \hline
+  \end{tabularx}
+\end{table}
+
+\subsection{Discord webhook sink}
+\label{sec:change-discord}
+
+\textbf{Request.} A new sink that pushes the alerts to a chat webhook (a mock
+was allowed). We chose Discord and send a real HTTPS POST.
+
+\textbf{What was modified.} In the module view, one new class in Output,
+\texttt{DiscordWebhookSink}, which implements \texttt{IOutputSink}, and one
+new case \texttt{"discord"} in \texttt{SinkFactory}. In the C\&C view, one new
+component \texttt{discord} on the existing \texttt{IOutputSink} connector of
+\texttt{hub}, and a new external component \texttt{Discord} linked by an
+\texttt{HTTPS POST} call. In the allocation view, a new external node
+\texttt{Discord} reached by \texttt{HTTPS (443)}. One sink entry was added to
+\texttt{config.json}. We first wrote a mock that only printed the request,
+then replaced it with the real POST.
+
+\textbf{Predicted cost.} This is the scenario ``Add a CSV export sink''
+(\cref{sec:scenario-sink}): 1 new class, 1 factory entry, 1 config entry, no
+line changed in Ingestion, Processing, Core and the existing sinks, three
+assemblies recompiled (Output, Configuration, Application), done within
+4 hours.
+
+\textbf{Measured cost.} 1 new class of 66 lines, 1 line added to
+\texttt{SinkFactory} (and the list of known sink types in its error message
+updated), 1 entry in \texttt{config.json}. No other file changed: not
+\texttt{Hub}, not \texttt{Program}, not the two other sinks. Three assemblies
+recompiled: Output, Configuration, and Application, which references them.
+About 1\,h\,45, mock and real POST together.
+
+\textbf{Tactics.} \emph{Encapsulate} helped: \texttt{Hub} only knows
+\texttt{IOutputSink}, so it writes to the new sink without a change.
+\emph{Use an intermediary} helped: the factory was the only place outside
+Output to touch. What the prediction did not cover is that this sink is not
+a file but a remote service. This brought three things we had not thought
+about: the hub now depends on the network (one more node in the allocation
+view), a slow or failing request blocks our single-threaded loop, and Discord
+rate-limits a webhook and answers \texttt{429} when a run raises many alerts. We handled this with availability tactics (timeout, exception
+handling, graceful degradation, see \cref{tab:rationale}). The webhook URL is
+also a secret, so it cannot stay in the committed \texttt{config.json}: it
+moved to a local, ignored copy of the file.
+
+\subsection{Threshold rules editable at runtime}
+\label{sec:change-thresholds}
+
+\textbf{Request.} Make the alert thresholds editable while the hub runs,
+without a restart.
+
+\textbf{What was modified.} In the module view, one new class in
+Configuration, \texttt{ThresholdReloader}, which watches \texttt{config.json}
+and pushes the new values. \texttt{ThresholdAlerter} got
+\texttt{UpdateThresholds}, read-only properties, and keeps its two thresholds
+in one immutable record \texttt{Limits}. \texttt{TransformationChain} got a
+read-only \texttt{Steps} property, so the reloader can find the alerters.
+\texttt{Program} creates and starts the reloader. In the C\&C view, one new
+component \texttt{reloader}, with \texttt{create} and \texttt{Start()} from
+\texttt{startup}, a \texttt{read} of \texttt{config.json}, and
+\texttt{UpdateThresholds()} calls to the two alerters. The allocation view did
+not change.
+
+\textbf{Predicted cost.} We did not have a scenario for this.
+\Cref{tab:allocation-changes} only said that a threshold is changed in
+\texttt{config.json}, with no recompilation, but with a restart of the hub.
+
+\textbf{Measured cost.} 1 new class of 147 lines. In existing classes:
+\texttt{ThresholdAlerter} $+34/-13$ lines, \texttt{TransformationChain} $+3$,
+\texttt{Program} $+9/-1$. Three assemblies recompiled: Processing,
+Configuration and Application. Ingestion, Output and Core did not change.
+About 1\,h\,10. After the change, a new threshold value costs one save of
+\texttt{config.json}: no recompilation and no restart.
+
+\textbf{Tactics.} \emph{Defer binding} helped only partly. Because the
+thresholds were already in the config file, the reloader could reuse
+\texttt{ConfigLoader} and \texttt{TransformationFactory} to read and check the
+saved file, with the same error messages as at startup. But the binding time
+we had chosen was startup: the alerters were immutable and nothing ran next
+to the main loop. Moving to runtime binding meant a new class, a mutable
+alerter and a second thread, which is why the cost was higher than the
+prediction. \emph{Restrict dependencies} helped: Configuration already used
+Processing, so no new project reference was needed and the uses view did not
+change. To keep the change small, we limited it to the values: adding,
+removing or reordering a rule still needs a restart.
+
+\subsection{Aggregation filter}
+\label{sec:change-aggregator}
+
+\textbf{Request.} A new filter that aggregates readings from several
+sensors.
+
+\textbf{What was modified.} \texttt{SensorAggregator} keeps the latest value
+of each sensor of one type and, next to each reading, adds a reading (for
+example \texttt{all-rooms}) with their average. This new reading did not fit
+the old contract, where \texttt{Apply} returned exactly one reading, so we
+did the change in two steps. First, \texttt{ITransformation.Apply} was
+changed to return a list of readings. This touched the interface, the three
+existing steps and \texttt{TransformationChain} in Processing, and the loop
+of \texttt{Hub} in Application, without changing any behavior. Second, the
+new class \texttt{SensorAggregator}, one case \texttt{"aggregator"} in
+\texttt{TransformationFactory} and one entry in \texttt{config.json}. In the
+C\&C view, one new step \texttt{aggregator} at position \{3\}, and the
+alerters move to \{4\} and \{5\}. The allocation view did not change.
+
+\textbf{Predicted cost.} \Cref{tab:allocation-changes}, ``Add a
+transformation'': one class in Processing, one entry in the transformation
+factory, \texttt{config.json}, and Processing, Configuration and Application
+recompiled.
+
+\textbf{Measured cost.} The interface change touched 6 files, $+44/-33$
+lines. The aggregator itself is 1 class of 48 lines, $+4/-1$ lines in
+\texttt{TransformationFactory} and 1 config entry. Three assemblies
+recompiled: Processing, Configuration and Application, as predicted.
+Ingestion, Output and Core did not change: the dashboard and the log show the
+\texttt{all-rooms} reading like any other sensor. About 2\,h, both steps
+together.
+
+\textbf{Tactics.} \emph{Encapsulate with one uniform interface} failed here.
+The interface assumed that a step turns one reading into one reading, which
+was true for all our steps but not for an aggregation. Changing an interface
+is the expensive case in our architecture, because every implementation and
+every caller is touched. The \emph{Composite} chain helped: the chain handles
+the list in one place, so \texttt{Hub} needed one small loop change and the
+steps did not have to know about each other. \emph{Restrict dependencies}
+helped too: no source and no sink changed. Doing the interface change alone,
+before the new class, kept each step small and easy to check. The new
+contract is more general (\cref{tab:rationale}), so the next transformation
+that adds or drops readings should cost what we predicted.
+
+\endgroup
+\end{document}

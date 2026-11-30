@@ -2,7 +2,6 @@
 \begin{document}
 
 \section{Component-and-Connector View}
-\style
 \label{sec:cc-view}
 
 The component-and-connector (C\&C) view shows what runs and how it
@@ -10,7 +9,8 @@ interacts. \Cref{fig:cc-view} shows the whole runtime structure, including
 the startup phase that builds it.
 
 \landscapefigure{uml/cnc-view/CnC.png}{Component-and-connector view of one running hub, with the
-  configuration of \cref{lst:config}: two sources, four steps and two sinks.}{fig:cc-view}
+  configuration of \cref{lst:config}: two sources, five steps, three sinks and
+  the threshold reloader.}{fig:cc-view}
 
 \subsection{Style and components}
 
@@ -31,45 +31,64 @@ The large \texttt{SensorHub} box in \cref{fig:cc-view} is the hub process.
 The components inside it are its runtime parts, and the diagram says which
 interface each of them provides. \texttt{startup} reads \texttt{config.json}
 and creates and wires every component (this is the code of \texttt{Program}
-together with the classes of Configuration). The \texttt{Console} is marked
-external because it is the standard output of the process, not a part of it.
+together with the classes of Configuration). \texttt{reloader} is the
+\texttt{ThresholdReloader} that keeps the thresholds in line with the file
+while the hub runs. The \texttt{Console} is marked external because it is
+the standard output of the process, not a part of it. \texttt{Discord} is
+marked external because it is a remote service that we do not run.
 
 \subsection{Connectors and behavior}
 
 The call connectors are assembly connectors named after the interface they
 realize: the ball sits on the provider, the socket on the requirer.
 \texttt{Hub} pulls readings from the sources, passes each reading through
-\texttt{chain}, and pushes the result to the sinks with one
-\texttt{Write()} per reading and one \texttt{Close()} at the end.
+\texttt{chain}, and pushes the result to the three sinks with one
+\texttt{Write()} per returned reading and one \texttt{Close()} at the end.
 The component \texttt{chain} calls its steps through ordered connectors
-\texttt{ITransformation \{1\}} to \texttt{\{4\}}, in the order fixed by the
-config file. The two alerters, \texttt{tempAlerter} and \texttt{co2Alerter},
-are two instances of the same class, \texttt{ThresholdAlerter}: the CO$_2$
-alert is one more entry in the config file, not new code. The data travelling on every call is a
+\texttt{ITransformation \{1\}} to \texttt{\{5\}}, in the order fixed by the
+config file. For a temperature reading, \texttt{aggregator} (step \{3\})
+returns the reading and a new \texttt{all-rooms} reading with the average,
+and both go through the two alerters. The two alerters, \texttt{tempAlerter}
+and \texttt{co2Alerter}, are two instances of the same class,
+\texttt{ThresholdAlerter}: the CO$_2$ alert is one more entry in the config
+file, not new code. The data travelling on every call is a
 \texttt{SensorReading}, which carries its alerts. The files are artifacts
 outside the process: \texttt{config.json} and the CSV data are read,
-\texttt{hub.log} is written.
+\texttt{hub.log} is written. \texttt{discord} only posts the alerts, with one
+\texttt{HTTPS POST} call per alert to the external \texttt{Discord} service.
+
+\texttt{startup} creates \texttt{reloader}, calls \texttt{Start()} before
+\texttt{Run()}, and stops it when \texttt{Run()} returns. When
+\texttt{config.json} is saved, \texttt{reloader} waits until the file has
+been quiet for 300\,ms (editors save in several writes), reads it again, and
+calls \texttt{UpdateThresholds()} on each alerter whose values changed. The
+next reading checked by that alerter uses the new values.
 
 After \texttt{startup} calls \texttt{Run()}, the loop reads the sources
 round-robin: it takes one reading from each source in turn, passes it
-through the chain, writes it to every sink, then waits \texttt{delayMs}
-(200\,ms in \cref{lst:config}) so the dashboard visibly updates. A source
-that is exhausted leaves the rotation. When every source is exhausted,
-\texttt{hub} closes the sinks and \texttt{Run()} returns. Everything runs in one thread, the main thread, so
-the state kept by \texttt{smoother} and \texttt{dashboard} needs no locking.
-The configuration file sets, without any code change, which sources, steps
-and sinks exist and with which parameters. The multiplicities live in the
-module view.
+through the chain, writes the returned readings to every sink, then waits
+\texttt{delayMs} (200\,ms in \cref{lst:config}) so the dashboard visibly
+updates. A source that is exhausted leaves the rotation. When every source
+is exhausted, \texttt{hub} closes the sinks and \texttt{Run()} returns. The
+loop runs in one thread, the main thread, so the state kept by
+\texttt{smoother}, \texttt{aggregator} and \texttt{dashboard} needs no
+locking. \texttt{reloader} runs on a second thread (a timer thread), and the
+only thing it touches is the pair of thresholds in each alerter. This pair is
+one immutable object replaced in one step, so a reading is checked against
+the old pair or the new pair, never a mix. The configuration file sets,
+without any code change, which sources, steps and sinks exist and with which
+parameters. The multiplicities live in the module view.
 
 \subsection{Design and modeling decisions}
 
 The tactics behind the view are those of \cref{sec:module-view}. Here we
 discuss what the diagram adds and how to draw it.
 
-The order of the configuration, convert then smooth then alert, is
+The order of the configuration, convert, smooth, aggregate, then alert, is
 a configuration choice: the thresholds are written in the converted unit,
-and alerting on smoothed values avoids alerts caused by one noisy reading.
-Another order only needs a change in the config file.
+alerting on smoothed values avoids alerts caused by one noisy reading, and
+aggregating before alerting also puts alerts on the average. Another order
+only needs a change in the config file.
 
 \begin{itemize}
   \item We considered nesting the steps inside \texttt{chain}, but nesting
@@ -83,13 +102,21 @@ Another order only needs a change in the config file.
   \texttt{create} and the \texttt{Run()} call, because creation happens
   once while the call is the runtime entry point. The startup phase stays
   in the diagram, because creating the components from the config file is
-  one of the main decisions of this architecture.
+  one of the main decisions of this architecture. \texttt{reloader} is
+  linked to \texttt{startup} the same way, with \texttt{create} and
+  \texttt{Start()}.
+  \item \texttt{Discord} is drawn as an external component linked to
+  \texttt{discord} by an \texttt{HTTPS POST} call, not as an artifact like
+  \texttt{hub.log}: it is a remote service that answers each request, and
+  can refuse it, not a file that we write.
 \end{itemize}
 
-The single thread is a deliberate simplicity choice: the behavior is
-deterministic and easy to test and demo. It has a known cost: a source that
-blocks (a future socket feed waiting for data, for example) would stop the
-whole hub. The alternative, one task per source filling a queue that
+The single thread for the loop is a deliberate simplicity choice: the
+behavior is deterministic and easy to test and demo. It has a known cost: a
+source that blocks (a future socket feed waiting for data, for example)
+would stop the whole hub. The same holds for a sink: \texttt{discord} posts
+synchronously, so a slow webhook delays the loop by up to its 5\,s timeout
+for each alert. The alternative, one task per source filling a queue that
 \texttt{hub} consumes (the producer/consumer variant of the \emph{introduce
 concurrency} tactic), would not change the interfaces, only add a private
 queue to \texttt{hub}. We keep it as a modifiability scenario rather than
