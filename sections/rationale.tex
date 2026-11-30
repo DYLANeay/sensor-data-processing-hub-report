@@ -6,8 +6,12 @@
 Modifiability is the main quality attribute: new sources, transformations
 and sinks will be added, and the unit conversion and the transformation chain
 must be set in a configuration file. \Cref{tab:rationale} gives each
-decision, the modifiability tactic behind it~\cite{bass_software_2021} and
-why this tactic is used.
+decision, the tactic behind it~\cite{bass_software_2021} and
+why this tactic is used. Most tactics are modifiability tactics. The rows
+added in the second delivery also use two availability
+tactics~\cite{wiklund_ch4_nodate}, because the Discord sink depends on a
+service outside our control and the thresholds can now change while the hub
+runs.
 
 \begingroup
 \small
@@ -71,6 +75,15 @@ why this tactic is used.
   order by the configuration, and the sinks receive a reading together with
   its alerts without a second channel. \\
   \hline
+  \texttt{Apply} returns a list of readings, not one reading (second
+  delivery)
+  & Encapsulate (a more general contract) &
+  This tactic is used because a step must be able to add readings (the
+  aggregator adds an average) without a special case in the chain,
+  \texttt{Hub} or the sinks. The contract was changed on its own, before the
+  aggregator was added, so each change stayed small
+  (\cref{sec:change-aggregator}). \\
+  \hline
   Core holds only plain data types and enumerations, with no behavior and no
   dependency
   & Increase semantic coherence &
@@ -84,15 +97,50 @@ why this tactic is used.
   This tactic is used because a dependency the uses view forbids then does not
   compile, so the module view stays true while the code grows. \\
   \hline
+  \texttt{ThresholdReloader} watches \texttt{config.json} and calls
+  \texttt{UpdateThresholds} on the running alerters (second delivery)
+  & Defer binding (runtime binding) &
+  This tactic is used because the thresholds are the setting most likely to
+  be tuned while watching the data. Without a restart, the smoothing windows,
+  the dashboard and the position in the sources are kept. Processing does not
+  read files: it only offers \texttt{UpdateThresholds}, and Configuration,
+  which already reads the file, pushes the values. \\
+  \hline
+  Only the threshold values are reloaded. Adding, removing or reordering a
+  rule needs a restart
+  & No tactic: a deliberate limit on runtime binding, for simplicity &
+  This choice keeps the runtime change to one swap of one immutable object
+  per alerter. Rebuilding the chain while \texttt{hub} uses it would need
+  locking in the main loop. \\
+  \hline
+  The whole saved file is checked, with the same loader and factory as at
+  startup, before any alerter is updated
+  & Sanity checking (availability, detect faults) &
+  This tactic is used because a typo in the file during the demo must not
+  leave the hub half updated or stop it: either every threshold changes or
+  none does, and the reason is reported. \\
+  \hline
+  \texttt{DiscordWebhookSink} catches every delivery error, reports it on the
+  error output and continues, with a 5\,s timeout on each request (second
+  delivery)
+  & Exception detection (timeout), exception handling and graceful degradation (availability) &
+  This tactic is used because Discord is outside our control. If it is
+  unreachable or rate-limits us, the console and the log still get every
+  reading and the hub keeps running. The timeout keeps one slow request from
+  stalling the loop for long. \\
+  \hline
   One thread: \texttt{Hub} pulls one reading from each source in turn
   (round-robin), runs the chain, writes to the sinks and waits
   \texttt{delayMs}
   & \emph{Introduce concurrency} deliberately deferred &
   The tactic is deferred because a single thread keeps the behavior
   deterministic and easy to test and demo, and the stateful components need no
-  locking. The cost is that a blocking source would stop the hub, but the change
+  locking. The cost is that a blocking source would stop the hub, and a slow
+  Discord webhook delays it, but the change
   to a producer/consumer queue stays private to \texttt{Hub}
-  (\cref{sec:scenario-socket}). \\
+  (\cref{sec:scenario-socket}). The only other thread is the one of
+  \texttt{ThresholdReloader}, which shares nothing but the immutable
+  threshold pairs. \\
 \end{xltabular}
 \endgroup
 

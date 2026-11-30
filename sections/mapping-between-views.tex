@@ -58,6 +58,9 @@ the middle and its assembly on the right.
   factories inside \texttt{startup}, not a component &
   \texttt{SensorHub.Configuration.dll} \\
   \hline
+  Configuration & \texttt{ThresholdReloader} & \texttt{reloader} &
+  \texttt{SensorHub.Configuration.dll} \\
+  \hline
   Ingestion & \texttt{ISensorSource} & connector \texttt{hub}--sources &
   \texttt{SensorHub.Ingestion.dll} \\
   \hline
@@ -74,6 +77,8 @@ the middle and its assembly on the right.
   \hline
   Processing & \texttt{MovingAverageSmoother} & \texttt{smoother} & \texttt{SensorHub.Processing.dll} \\
   \hline
+  Processing & \texttt{SensorAggregator} & \texttt{aggregator} & \texttt{SensorHub.Processing.dll} \\
+  \hline
   Processing & \texttt{ThresholdAlerter} & \texttt{tempAlerter} and
   \texttt{co2Alerter} (two instances) & \texttt{SensorHub.Processing.dll} \\
   \hline
@@ -84,6 +89,8 @@ the middle and its assembly on the right.
   \hline
   Output & \texttt{LogFileSink} & \texttt{log} & \texttt{SensorHub.Output.dll} \\
   \hline
+  Output & \texttt{DiscordWebhookSink} & \texttt{discord} & \texttt{SensorHub.Output.dll} \\
+  \hline
   Core & \texttt{SensorReading}, \texttt{Alert} & data carried on the
   connectors, not components & \texttt{SensorHub.Core.dll} \\
   \hline
@@ -92,24 +99,33 @@ the middle and its assembly on the right.
   \hline
   all & the whole solution & \texttt{SensorHub} boundary, the process &
   \texttt{SensorHub.Application.dll} \\
+  \hline
+  none & called by \texttt{DiscordWebhookSink} & \texttt{Discord}, external
+  component & \texttt{Discord}, external node, \texttt{HTTPS (443)} \\
 \end{xltabular}
 \endgroup
 
 Classes with behavior become components (\texttt{ThresholdAlerter} twice,
-once per sensor type), interfaces become connectors, and the Core types
+once per sensor type, and \texttt{ThresholdReloader} as
+\texttt{reloader}), interfaces become connectors, and the Core types
 become the data that travels on the connectors. One module
-gives one assembly. The last row is the process itself: the entry assembly,
+gives one assembly. The row ``all'' is the process itself: the entry assembly,
 \texttt{SensorHub.Application.dll}, manifests the
 \texttt{SensorHub} process of the C\&C view and loads the other five
 assemblies. The only component that spans two modules is \texttt{startup}:
 \texttt{Program} drives it and the classes of Configuration do the work,
-which is why it belongs to both.
+which is why it belongs to both. The last row, \texttt{Discord}, is outside
+the system: it is not one of our modules, but it appears in the C\&C and
+allocation views because \texttt{discord} calls it over HTTPS.
 
 Because the mapping is stored in the model as relationships, we could check
 it: one assembly per module (6/6), each component traces to at least one
-class (11/11), each connector allowed by the uses view (11/11), the
-\texttt{reference} dependencies equal to the \texttt{use} dependencies
-(12 against 12), and each assembly nested in the .NET runtime (6/6). The
+class (14/14, the external \texttt{Console} and \texttt{Discord} have no
+class), each connector between components allowed by the uses view (17/17),
+the \texttt{reference} dependencies equal to the \texttt{use} dependencies
+(12 against 12), and each assembly nested in the .NET runtime (6/6). We ran
+these checks again after the three changes of the second delivery, on the
+updated model. The
 third and fourth rules tie the C\&C and allocation views to the module view: no
 component calls a component whose module it is not allowed to use, and the
 build cannot contain a dependency the uses view forbids.
@@ -118,7 +134,11 @@ This is also what makes the modifiability scenarios measurable: adding a CSV
 export sink, for example, is one class and one factory entry in the module
 view, one component on the existing \texttt{IOutputSink} connector of
 \texttt{hub} in the C\&C view, and three assemblies recompiled (Output,
-Configuration, Application) in the allocation view.
+Configuration, Application) in the allocation view. The Discord sink
+followed exactly this path, with one difference: instead of a new file, the
+C\&C and allocation views gained an external \texttt{Discord} element
+reached over HTTPS. The change report (\cref{sec:change-report}) follows
+each of the three changes through the views in the same way.
 
 % Restore the default float parameters for the rest of the document.
 \setcounter{topnumber}{2}
