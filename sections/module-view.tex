@@ -35,11 +35,10 @@ the content of each module.
 \end{figure}
 
 The decomposition follows the data flow, with Application, Configuration
-and Core around the three domain modules. The three changes of the second
-delivery did not need a new module: each new class went into the module
-that already had this responsibility (\texttt{DiscordWebhookSink} in Output,
-\texttt{SensorAggregator} in Processing, \texttt{ThresholdReloader} in
-Configuration).
+and Core around the three domain modules. The three requested changes did
+not need a new module. \texttt{DiscordWebhookSink} went into Output,
+\texttt{SensorAggregator} into Processing and \texttt{ThresholdReloader}
+into Configuration.
 
 \subsection{Uses view}
 
@@ -49,9 +48,9 @@ relations of the hub. Application uses everything below it. Configuration
 uses Ingestion, Processing and Output because its factories create their
 objects, plus Core to turn the sensor type named in the config file into a
 \texttt{SensorType} value. Ingestion, Processing and Output use nothing but
-Core. The graph is the same as in the first delivery: the new
-\texttt{ThresholdReloader} in Configuration updates the running alerters of
-Processing, a dependency that already existed for the factories.
+Core. The graph did not change with the new classes. \texttt{ThresholdReloader}
+updates alerters of Processing, but Configuration already used Processing for
+its factories.
 
 \begin{figure}[htbp]
   \centering
@@ -97,11 +96,11 @@ touching it, and any of them can be replaced by a stub in
 tests~\cite{wiklund_ch12_nodate}. Core has no behavior and no dependency:
 \texttt{SensorReading} is one measurement, and it carries its own
 \texttt{Alert} objects, so every transformation keeps the same signature and
-the sinks can show the alerts together with the reading. Since the second
-delivery, \texttt{ITransformation.Apply} returns a list of readings
-(\texttt{IReadOnlyList<SensorReading>}) instead of one reading, and
-\texttt{Hub} writes every reading of that list to the sinks. This change was
-needed by the aggregator, see below and \cref{sec:change-aggregator}.
+the sinks can show the alerts together with the reading.
+\texttt{ITransformation.Apply} returns a list of readings
+(\texttt{IReadOnlyList<SensorReading>}), and \texttt{Hub} writes each of
+them to the sinks. In the first delivery it returned a single reading. The
+aggregator is the reason for this change (\cref{sec:change-aggregator}).
 
 \begin{figure}[htbp]
   \centering
@@ -121,22 +120,22 @@ needed by the aggregator, see below and \cref{sec:change-aggregator}.
 \Cref{fig:class-ingestion,fig:class-output} show the two ends of the
 pipeline. Ingestion offers two sources behind \texttt{ISensorSource}, a CSV
 file reader and a random generator, and Output offers three sinks behind
-\texttt{IOutputSink}, a console dashboard, a log file and, new in this
-delivery, \texttt{DiscordWebhookSink}. Both the dashboard
+\texttt{IOutputSink}, a console dashboard, a log file and a Discord webhook.
+Both the dashboard
 and the smoother below keep state per \texttt{(SensorId, SensorType)}: one
 sensor id such as \texttt{room-a} reports temperature, CO$_2$ and humidity,
 so the latest value must be tracked per type. \texttt{Close()} lets the log
 file be flushed when the hub stops.
 
-\texttt{DiscordWebhookSink} sends one HTTPS POST to the webhook for each
-alert of a reading, and nothing for a reading without alerts. This is the
-\emph{Execute Webhook} request of Discord, with the alert text in the JSON
-field \texttt{content}~\cite{discord_webhook_nodate}. The HTTP call
-is isolated in the private method \texttt{Send}, which catches every error (a
-non-2xx status such as \texttt{429} when Discord rate-limits us, a timeout, a
-network error), reports it on the error output and lets the hub continue.
-The second constructor takes an \texttt{HttpClient}, so a test can give a
-fake client and never touch the network.
+For each alert of a reading, \texttt{DiscordWebhookSink} sends one HTTPS
+POST to the webhook. Readings without alerts send nothing. The request is
+the \emph{Execute Webhook} call of the Discord API, with the alert text in
+the JSON field \texttt{content}~\cite{discord_webhook_nodate}. All the HTTP
+code is in the private method \texttt{Send}. It catches every error (a
+non-2xx status such as \texttt{429} when Discord rate-limits us, a timeout,
+a network error) and reports it on the error output, and the hub goes on.
+The second constructor takes an \texttt{HttpClient}, which lets the tests
+use a fake client instead of the network.
 
 \begin{figure}[htbp]
   \centering
@@ -165,16 +164,15 @@ can exist without a chain, and a step belongs to at most one chain. This is
 the Composite pattern, so the chain can be used anywhere a single step is
 expected.
 
-\texttt{Apply} returns a list of readings. Most steps return the reading they
-received, alone. \texttt{SensorAggregator} keeps the latest value of each
-sensor of one type and returns the reading together with a new one (for
-example \texttt{all-rooms}) holding the average of these latest values. The
-chain passes every returned reading to the next step, so the average also
-goes through the alerters. \texttt{ThresholdAlerter} keeps its two thresholds
-in one immutable record, \texttt{Limits}. \texttt{UpdateThresholds} checks
-the new pair (warning not above critical) and replaces the whole record at
-once, so a reading is never checked against the new warning and the old
-critical.
+Most steps return only the reading they received. \texttt{SensorAggregator}
+keeps the latest value of each sensor of one type and returns two readings,
+the one it received and a new one (for example \texttt{all-rooms}) with the
+average of these latest values. The chain passes every returned reading to
+the next step, so the average also goes through the alerters.
+\texttt{ThresholdAlerter} keeps its two thresholds in one immutable record,
+\texttt{Limits}. \texttt{UpdateThresholds} checks the new pair (warning not
+above critical) and replaces the whole record at once, so a reading is never
+checked against the new warning and the old critical.
 
 \begin{figure}[htbp]
   \centering
@@ -195,15 +193,15 @@ concrete source, step or sink, and because the chain and its parameters come
 from the file, behavior changes with \texttt{config.json}, not with a
 rebuild (\emph{defer binding})~\cite{wiklund_ch8_nodate}.
 
-\texttt{ThresholdReloader} is new in this delivery. \texttt{Program} creates
-it with the chain built at startup, and it keeps the
-\texttt{ThresholdAlerter}s of that chain. It watches \texttt{config.json}
-with a \texttt{FileSystemWatcher}. When the file is saved, it reads it again
-with the same \texttt{ConfigLoader} and \texttt{TransformationFactory} as
-at startup, so the checks and the error messages are the same, and copies
-the new values into the running alerters. Only the values can change: if a
-threshold rule was added, removed, reordered or got another sensor type, or
-if the file is invalid, no alerter changes and the reason is reported.
+\texttt{Program} gives the chain built at startup to
+\texttt{ThresholdReloader}, which keeps its \texttt{ThresholdAlerter}s and
+watches \texttt{config.json} with a \texttt{FileSystemWatcher}. On each
+save, it reads the file again and copies the new values into the running
+alerters. It uses \texttt{ConfigLoader} and \texttt{TransformationFactory}
+for this, like the startup code, so the checks and error messages are the
+same. Only values are reloaded. If a threshold rule was
+added, removed, reordered or given another sensor type, or if the file is
+invalid, no alerter changes and the reason is reported.
 
 \Cref{lst:config} shows the \texttt{config.json} delivered with the code,
 which is the configuration of the component-and-connector view: two sources,
@@ -213,13 +211,10 @@ CO$_2$), three sinks, and the pause after each reading.
 Each entry is one \texttt{ComponentConfig}: the \texttt{type} selects the
 class in the factory, and the \texttt{settings} are passed to its
 constructor. The temperature thresholds are in degrees Fahrenheit, because
-the alerter runs after the conversion, and they can be edited and saved
-while the hub runs. The aggregator comes after the conversion, because it
-only averages values in the same unit, and before the alerters, so the
-average also gets alerts. The webhook URL is a placeholder: the real one is
-secret, so it is only written in a local copy of the file,
-\texttt{config.local.json}, which is never committed and is passed as the
-program argument.
+the alerter runs after the conversion. The webhook URL is a placeholder.
+Anyone who has the real URL can post to the channel, so we keep it in a local
+copy of the file, \texttt{config.local.json}, which is not committed and is
+given as the program argument.
 
 \begin{listing}[htbp]
 \begin{minted}[fontsize=\footnotesize, bgcolor=LightGray, breaklines]{json}

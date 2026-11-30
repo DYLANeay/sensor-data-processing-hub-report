@@ -4,57 +4,50 @@
 \section{Reflection}
 \label{sec:reflection}
 
-The main idea of our architecture worked: a central \texttt{Hub} that only
-knows three interfaces, and factories that are the only place naming
-concrete classes. The Discord sink cost exactly what we predicted. The two
-other changes showed where our first design was too narrow.
+We are happy with the central \texttt{Hub} that only knows three interfaces,
+and with the factories as the only place where concrete classes are named.
+Adding the Discord sink was easy because of them. The two other changes cost
+more, and they point to what we would do differently.
 
-\textbf{A step contract designed from the expected changes.} We designed
-the interface \texttt{ITransformation} from the three steps we had, which all turn one
-reading into one reading, and never asked what else a step could need to do.
-With ``one reading in, zero or more readings out'' from the start, the
-aggregator would have been one class and one factory entry, as predicted.
-Another option would have been two different interfaces:
-\texttt{ITransformation} kept as it was for the one-to-one steps, and a
-second interface for the steps that produce several readings, such as the
-aggregator. The chain would handle both kinds, and the existing steps would
-not have been touched at all.
+The first thing is the step interface. We wrote \texttt{ITransformation}
+by looking at the three steps we had, and all of them turn one reading into
+one reading. We did not think about steps that combine or split readings. A
+contract with one reading in and zero or more readings out would have saved
+us the refactoring. We could also have used two interfaces: keep
+\texttt{ITransformation} for the one-to-one steps, and add a second one for
+the steps that produce several readings, like the aggregator. The chain
+would accept both, and the existing steps would not have been touched.
 
-\textbf{A replaceable aggregation function.} \texttt{SensorAggregator} has a
-single method, \texttt{Apply}, which keeps the latest value of each sensor
-and computes the average in the same place, so the average is the only
-aggregation it can do. To have both the average and the median, for example,
-\texttt{Apply} has to be refactored and split in two: one part that collects
-the latest values and one part that computes the aggregate. We would design
-this second part from the start as a replaceable function (a strategy chosen
-in the config file), so a new aggregation is one small class and one config
-value.
+The aggregator has the same kind of problem at a smaller scale. It only has
+the method \texttt{Apply}, which stores the latest value of each sensor and
+computes the average in the same place. The average is therefore the only
+aggregation it can do. If we want the average and the median, \texttt{Apply}
+has to be refactored and split in two methods, one that collects the values
+and one that computes the result. We would now write the computation as a
+separate strategy chosen in the config file, so that the median is one small
+class.
 
-\textbf{A binding time for each setting.} We read all of
-\texttt{config.json} once at startup. But the structure of the pipeline
-(which steps, in which order) and its parameters (thresholds, window size)
-do not change at the same rate. Had the alerters been able to receive new
-values from the beginning, the runtime thresholds would have been a small
-change instead of a new class, a mutable alerter and a second thread.
+We also read the whole \texttt{config.json} once at startup, as if every
+setting changed at the same rate. The structure of the pipeline (which
+steps, in which order) rarely changes, while the thresholds are what we tune
+most. If the alerters had been able to receive new values from the
+start, the runtime reload would have been a small change.
 
-\textbf{No I/O blocking the main loop.} One thread was simple and right for
-a demo, but the first sink that talks to the network shows the cost: a slow
-Discord request stops the dashboard for up to 5 seconds. With more remote
-sinks, or the socket source of \cref{sec:scenario-socket}, we would put a
-queue between \texttt{hub} and the slow parts (producer/consumer).
+The single thread was fine for the demo, but Discord already shows its limit:
+one slow request freezes the dashboard for up to 5 seconds. Before adding
+more remote sinks or the socket source, we would put a queue between
+\texttt{hub} and the slow parts.
 
-\textbf{Alerts and sensor types.} The Discord sink receives every reading
-and keeps only the ones with alerts: a separate alert interface, or an
-observer notified when an alert is raised, would be clearer.
-\texttt{SensorType} is an enumeration in Core, so a new kind of sensor
-recompiles all six assemblies (\cref{sec:scenario-sensor-type}). Read from
-the configuration, like the unit, it would be a configuration change.
+Two smaller points. The Discord sink gets every reading and throws away the
+ones without alerts, so a separate interface for alerts, or an observer
+called when an alert is raised, would fit it better. And \texttt{SensorType}
+is an enumeration in Core, so a new kind of sensor recompiles everything.
+Reading it from the configuration, like the unit, would avoid that.
 
-\textbf{Keeping the model in line with the code.} Every change also meant
-updating the UML model in Enterprise Architect and exporting the diagrams
-again, a large part of the work of the second delivery, and nothing forces
-the code and the model to stay in line. Next time we would keep fewer,
-smaller diagrams and check rules such as ``Processing never uses Output''
-automatically, with an architecture test.
+Finally, the UML model. Updating it in Enterprise Architect and exporting the
+diagrams again after each change took a large part of our time on this
+delivery, and nothing checks that the code and the model still match. Next
+time we would make fewer and smaller diagrams, and test rules such as
+``Processing never uses Output'' automatically.
 
 \end{document}

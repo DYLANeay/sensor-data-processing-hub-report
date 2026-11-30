@@ -7,10 +7,9 @@ Each scenario has the six parts of a quality-attribute
 scenario~\cite{bass_software_2021}: source, stimulus, artifact, environment,
 response and response measure. The four changes below are likely to come, and
 their measures are read off the module and allocation views
-(\cref{tab:allocation-changes}). We wrote them for the first delivery and kept
-them, because none of them was done in the second delivery. The sink scenario
-was however tested by a real change, the Discord sink
-(\cref{sec:change-discord}).
+(\cref{tab:allocation-changes}). They come from the first delivery and are
+still open. The Discord sink took the same path as the sink scenario, and
+its measured cost is in \cref{sec:change-discord}.
 
 \subsection{Change a unit conversion}
 \label{sec:scenario-conversion}
@@ -36,9 +35,8 @@ needs no code.
   0 source files changed, 0 assemblies recompiled, done in under 10 minutes.
 \end{itemize}
 
-Since the second delivery, the thresholds alone can be changed while the hub
-runs. The conversion cannot: it is read only at startup, so this scenario
-still needs a restart.
+Unlike the thresholds, the conversion is only read at startup, so this
+change still needs a restart.
 
 \subsection{Add a socket feed source}
 \label{sec:scenario-socket}
@@ -89,10 +87,6 @@ as a CSV export.
   sinks. Three assemblies recompiled (Output, Configuration, Application). The
   existing tests still pass, and the change is done within 4 hours.
 \end{itemize}
-
-The Discord sink of the second delivery followed this scenario: one class,
-one factory entry, one config entry and the same three assemblies. The
-measured cost is in \cref{sec:change-discord}.
 
 \subsection{Add a new sensor type}
 \label{sec:scenario-sensor-type}

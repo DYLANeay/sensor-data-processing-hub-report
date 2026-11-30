@@ -40,11 +40,10 @@ diagrams above and gave the references diagram the layout of the uses view.
 .NET~8 runtime installed as an execution environment, the six
 assemblies and the data files nested in it (nesting is the UML notation for
 ``deployed on''). The console dashboard is not drawn: it is the terminal
-where the hub is started. Since the second delivery there is a second node,
-\texttt{Discord}, marked external: it is Discord's service, which we call
-but do not deploy anything on. The laptop reaches it over the Internet by a
-communication path \texttt{HTTPS (443)}, the only network link of the
-system.
+where the hub is started. The second node, \texttt{Discord}, is marked
+external: we call this service but deploy nothing on it. The laptop reaches
+it over the Internet through the communication path \texttt{HTTPS (443)},
+the only network link of the system.
 
 \landscapefigure{uml/allocation-view/Deployment.png}{Deployment view: the laptop, the .NET~8 runtime, the assemblies,
   the files and the external Discord node.}{fig:allocation-deployment}
@@ -54,11 +53,9 @@ The first program argument is the path of the configuration file
 the hub moves to the folder of \texttt{config.json}, so the paths written in
 it (the CSV files, \texttt{hub.log}) are relative to that file: a
 configuration and its data form one self-contained folder, whatever folder
-the hub is started from. The same argument is used for the Discord webhook:
-the shipped \texttt{config.json} has a placeholder URL, and the real URL is
-only in a local copy, \texttt{config.local.json}, which git ignores and which
-is given as the first argument. This file is not drawn in
-\cref{fig:allocation-deployment}.
+the hub is started from. To use the real Discord webhook, we start the hub
+with \texttt{config.local.json}, a local copy of the configuration that git
+ignores (not drawn in \cref{fig:allocation-deployment}).
 
 \subsection{Impact of likely changes}
 
@@ -105,12 +102,11 @@ recompiled too.
 
 The most frequent changes need no compilation at all, because the chain, the
 conversions, the thresholds and the delay live in \texttt{config.json}, a
-plain file read at startup and not compiled into the assemblies. The
-threshold values are even read again when the file is saved, so they need no
-restart either. Adding a source, transformation or
+plain file read at startup and not compiled into the assemblies. Threshold
+values do not even need a restart. Adding a source, transformation or
 sink never touches the other two kinds, and Core is the expensive one: every
 project references it, which is a second reason to keep it to plain data
-types. The change report (\cref{sec:change-report}) compares these rows with
-what the three changes of the second delivery really cost.
+types. \Cref{sec:change-report} compares these rows with the real cost of
+the three requested changes.
 
 \end{document}

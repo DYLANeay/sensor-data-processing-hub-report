@@ -123,9 +123,8 @@ it: one assembly per module (6/6), each component traces to at least one
 class (14/14, the external \texttt{Console} and \texttt{Discord} have no
 class), each connector between components allowed by the uses view (17/17),
 the \texttt{reference} dependencies equal to the \texttt{use} dependencies
-(12 against 12), and each assembly nested in the .NET runtime (6/6). We ran
-these checks again after the three changes of the second delivery, on the
-updated model. The
+(12 against 12), and each assembly nested in the .NET runtime (6/6). These
+numbers come from the model as it is after the three requested changes. The
 third and fourth rules tie the C\&C and allocation views to the module view: no
 component calls a component whose module it is not allowed to use, and the
 build cannot contain a dependency the uses view forbids.
@@ -134,11 +133,8 @@ This is also what makes the modifiability scenarios measurable: adding a CSV
 export sink, for example, is one class and one factory entry in the module
 view, one component on the existing \texttt{IOutputSink} connector of
 \texttt{hub} in the C\&C view, and three assemblies recompiled (Output,
-Configuration, Application) in the allocation view. The Discord sink
-followed exactly this path, with one difference: instead of a new file, the
-C\&C and allocation views gained an external \texttt{Discord} element
-reached over HTTPS. The change report (\cref{sec:change-report}) follows
-each of the three changes through the views in the same way.
+Configuration, Application) in the allocation view. \Cref{sec:change-report}
+follows the three requested changes through the views in the same way.
 
 % Restore the default float parameters for the rest of the document.
 \setcounter{topnumber}{2}

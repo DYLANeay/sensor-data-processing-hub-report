@@ -31,11 +31,10 @@ The large \texttt{SensorHub} box in \cref{fig:cc-view} is the hub process.
 The components inside it are its runtime parts, and the diagram says which
 interface each of them provides. \texttt{startup} reads \texttt{config.json}
 and creates and wires every component (this is the code of \texttt{Program}
-together with the classes of Configuration). \texttt{reloader} is the
-\texttt{ThresholdReloader} that keeps the thresholds in line with the file
-while the hub runs. The \texttt{Console} is marked external because it is
-the standard output of the process, not a part of it. \texttt{Discord} is
-marked external because it is a remote service that we do not run.
+together with the classes of Configuration). \texttt{reloader} copies
+saved thresholds into the alerters while the hub runs. Two components are
+marked external: \texttt{Console}, the standard output of the process, and
+\texttt{Discord}, a remote service that we do not run.
 
 \subsection{Connectors and behavior}
 
@@ -48,14 +47,14 @@ The component \texttt{chain} calls its steps through ordered connectors
 \texttt{ITransformation \{1\}} to \texttt{\{5\}}, in the order fixed by the
 config file. For a temperature reading, \texttt{aggregator} (step \{3\})
 returns the reading and a new \texttt{all-rooms} reading with the average,
-and both go through the two alerters. The two alerters, \texttt{tempAlerter}
-and \texttt{co2Alerter}, are two instances of the same class,
-\texttt{ThresholdAlerter}: the CO$_2$ alert is one more entry in the config
-file, not new code. The data travelling on every call is a
+and both go through the two alerters. \texttt{tempAlerter} and
+\texttt{co2Alerter} are two instances of \texttt{ThresholdAlerter}, so the
+CO$_2$ alert only took one more entry in the config file. The data travelling on every call is a
 \texttt{SensorReading}, which carries its alerts. The files are artifacts
 outside the process: \texttt{config.json} and the CSV data are read,
-\texttt{hub.log} is written. \texttt{discord} only posts the alerts, with one
-\texttt{HTTPS POST} call per alert to the external \texttt{Discord} service.
+\texttt{hub.log} is written. \texttt{discord} ignores readings without
+alerts and makes one \texttt{HTTPS POST} call to \texttt{Discord} per
+alert.
 
 \texttt{startup} creates \texttt{reloader}, calls \texttt{Start()} before
 \texttt{Run()}, and stops it when \texttt{Run()} returns. When
@@ -72,10 +71,9 @@ updates. A source that is exhausted leaves the rotation. When every source
 is exhausted, \texttt{hub} closes the sinks and \texttt{Run()} returns. The
 loop runs in one thread, the main thread, so the state kept by
 \texttt{smoother}, \texttt{aggregator} and \texttt{dashboard} needs no
-locking. \texttt{reloader} runs on a second thread (a timer thread), and the
-only thing it touches is the pair of thresholds in each alerter. This pair is
-one immutable object replaced in one step, so a reading is checked against
-the old pair or the new pair, never a mix. The configuration file sets,
+locking. \texttt{reloader} runs on a timer thread and only touches the
+threshold pair of each alerter, which is replaced in one step (see the
+\texttt{Limits} record in \cref{sec:module-view}). The configuration file sets,
 without any code change, which sources, steps and sinks exist and with which
 parameters. The multiplicities live in the module view.
 
@@ -105,18 +103,17 @@ only needs a change in the config file.
   one of the main decisions of this architecture. \texttt{reloader} is
   linked to \texttt{startup} the same way, with \texttt{create} and
   \texttt{Start()}.
-  \item \texttt{Discord} is drawn as an external component linked to
-  \texttt{discord} by an \texttt{HTTPS POST} call, not as an artifact like
-  \texttt{hub.log}: it is a remote service that answers each request, and
-  can refuse it, not a file that we write.
+  \item \texttt{Discord} is an external component with an
+  \texttt{HTTPS POST} call connector rather than an artifact like
+  \texttt{hub.log}, because Discord answers each request and can refuse it,
+  which a file never does.
 \end{itemize}
 
-The single thread for the loop is a deliberate simplicity choice: the
-behavior is deterministic and easy to test and demo. It has a known cost: a
-source that blocks (a future socket feed waiting for data, for example)
-would stop the whole hub. The same holds for a sink: \texttt{discord} posts
-synchronously, so a slow webhook delays the loop by up to its 5\,s timeout
-for each alert. The alternative, one task per source filling a queue that
+We kept a single thread for the loop on purpose, because the behavior stays
+deterministic and easy to test and demo. The price is that a source that
+blocks (a future socket feed waiting for data, for example) would stop the
+whole hub. A sink can do the same: \texttt{discord} posts synchronously, so
+a slow webhook delays the loop by up to its 5\,s timeout for each alert. The alternative, one task per source filling a queue that
 \texttt{hub} consumes (the producer/consumer variant of the \emph{introduce
 concurrency} tactic), would not change the interfaces, only add a private
 queue to \texttt{hub}. We keep it as a modifiability scenario rather than

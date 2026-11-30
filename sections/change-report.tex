@@ -80,14 +80,14 @@ About 1\,h\,45, mock and real POST together.
 \textbf{Tactics.} \emph{Encapsulate} helped: \texttt{Hub} only knows
 \texttt{IOutputSink}, so it writes to the new sink without a change.
 \emph{Use an intermediary} helped: the factory was the only place outside
-Output to touch. What the prediction did not cover is that this sink is not
-a file but a remote service. This brought three things we had not thought
-about: the hub now depends on the network (one more node in the allocation
-view), a slow or failing request blocks our single-threaded loop, and Discord
-rate-limits a webhook and answers \texttt{429} when a run raises many alerts. We handled this with availability tactics (timeout, exception
-handling, graceful degradation, see \cref{tab:rationale}). The webhook URL is
-also a secret, so it cannot stay in the committed \texttt{config.json}: it
-moved to a local, ignored copy of the file.
+Output to touch. Our prediction was written with a file in mind, and a
+remote service raised problems it did not cover. The hub now depends on the
+network (one more node in the allocation view), a slow or failing request
+blocks the single-threaded loop, and Discord rate-limits a webhook and
+answers \texttt{429} when a run raises many alerts. We dealt with this using
+availability tactics (timeout, exception handling, graceful degradation, see
+\cref{tab:rationale}). The real webhook URL also had to leave the committed
+\texttt{config.json}, since anyone who has it can post to the channel.
 
 \subsection{Threshold rules editable at runtime}
 \label{sec:change-thresholds}
@@ -127,8 +127,8 @@ to the main loop. Moving to runtime binding meant a new class, a mutable
 alerter and a second thread, which is why the cost was higher than the
 prediction. \emph{Restrict dependencies} helped: Configuration already used
 Processing, so no new project reference was needed and the uses view did not
-change. To keep the change small, we limited it to the values: adding,
-removing or reordering a rule still needs a restart.
+change. Reloading only the values, and not the rules, also kept the change
+smaller.
 
 \subsection{Aggregation filter}
 \label{sec:change-aggregator}
@@ -136,11 +136,10 @@ removing or reordering a rule still needs a restart.
 \textbf{Request.} A new filter that aggregates readings from several
 sensors.
 
-\textbf{What was modified.} \texttt{SensorAggregator} keeps the latest value
-of each sensor of one type and, next to each reading, adds a reading (for
-example \texttt{all-rooms}) with their average. This new reading did not fit
-the old contract, where \texttt{Apply} returned exactly one reading, so we
-did the change in two steps. First, \texttt{ITransformation.Apply} was
+\textbf{What was modified.} \texttt{SensorAggregator} adds a reading with
+the average next to each reading it receives. The old contract, where
+\texttt{Apply} returned one reading, had no room for it, so we did the
+change in two steps. First, \texttt{ITransformation.Apply} was
 changed to return a list of readings. This touched the interface, the three
 existing steps and \texttt{TransformationChain} in Processing, and the loop
 of \texttt{Hub} in Application, without changing any behavior. Second, the
