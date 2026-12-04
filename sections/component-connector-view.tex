@@ -22,7 +22,7 @@ Shaw~\cite{garlan_shaw_1994}: the output of one step is the input of the
 next, and no step knows its neighbors. The sequence is not realized by
 pipes between the steps, though: \texttt{chain} calls each step in turn and
 passes the result along. Unlike the MQTT broker of lab 3 of the
-course~\cite{marsic_mqtt_nodate}, the components here call each other
+course, the components here call each other
 directly: the hub is a single process in which everything is created and
 wired at startup, and a source does not need to know who consumes its
 readings, because it does not send them anywhere, it is asked for them.
