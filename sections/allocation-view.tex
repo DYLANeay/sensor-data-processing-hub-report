@@ -16,7 +16,7 @@ the assembly contains the code of the module. In .NET~8 every project,
 including the entry project, is built into a \texttt{.dll}, with a small
 launcher next to the entry assembly.
 
-\landscapefigure{uml/allocation-view/Modules.png}{Implementation view: each module and the assembly built from it.}{fig:allocation-modules}
+\landscapefigurenopage{uml/allocation-view/Modules.png}{Implementation view: each module and the assembly built from it.}{fig:allocation-modules}
 
 \Cref{fig:allocation-references} shows the project references between the
 assemblies. A \texttt{reference} dependency is a \texttt{<ProjectReference>}
@@ -45,7 +45,7 @@ external: we call this service but deploy nothing on it. The laptop reaches
 it over the Internet through the communication path \texttt{HTTPS (443)},
 the only network link of the system.
 
-\landscapefigure{uml/allocation-view/Deployment.png}{Deployment view: the laptop, the .NET~8 runtime, the assemblies,
+\landscapefigurenopage{uml/allocation-view/Deployment.png}{Deployment view: the laptop, the .NET~8 runtime, the assemblies,
   the files and the external Discord node.}{fig:allocation-deployment}
 
 The first program argument is the path of the configuration file
