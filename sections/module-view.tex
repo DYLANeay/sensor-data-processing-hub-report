@@ -69,8 +69,8 @@ Three rules follow from the diagram:
   Configuration) down to Core.
 \end{itemize}
 
-Each rule is a modifiability tactic from the
-course~\cite{wiklund_ch8_nodate}: \emph{restrict dependencies} (a change to
+These rules, and the interfaces and factories behind them, come from four
+modifiability tactics of the course~\cite{wiklund_ch8_nodate}: \emph{restrict dependencies} (a change to
 a source cannot propagate to a transformation or a sink), \emph{increase
 semantic coherence} (Core holds only plain data, so the most used module is
 also the most stable), \emph{encapsulate} (\texttt{Hub} works only through
@@ -81,7 +81,7 @@ course).
 \subsection{Class view}
 
 The class view shows the classes and interfaces inside each module, in
-standard UML notation~\cite{freecodecamp_uml_2021}, one diagram per module
+standard UML notation~\cite{omg_uml_2017,freecodecamp_uml_2021}, one diagram per module
 (classes of other modules appear as references). Two conventions are enough
 to read them: a directed association is a field (the end reads visibility,
 role name, multiplicity, for example \texttt{-\_sources 1..*}), and

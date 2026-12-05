@@ -39,8 +39,8 @@ marked external: \texttt{Console}, the standard output of the process, and
 \subsection{Connectors and behavior}
 
 The call connectors are assembly connectors named after the interface they
-realize: the ball sits on the provider, the socket on the requirer.
-\texttt{Hub} pulls readings from the sources, passes each reading through
+realize: the ball sits on the provider, the socket on the requirer~\cite{omg_uml_2017}.
+\texttt{hub} pulls readings from the sources, passes each reading through
 \texttt{chain}, and pushes the result to the three sinks with one
 \texttt{Write()} per returned reading and one \texttt{Close()} at the end.
 The component \texttt{chain} calls its steps through ordered connectors
