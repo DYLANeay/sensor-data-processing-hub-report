@@ -44,10 +44,10 @@ called when an alert is raised, would fit it better. And \texttt{SensorType}
 is an enumeration in Core, so a new kind of sensor recompiles everything.
 Reading it from the configuration, like the unit, would avoid that.
 
-Finally, the UML model. Updating it in Enterprise Architect and exporting the
-diagrams again after each change took a large part of our time on this
-delivery, and nothing checks that the code and the model still match. Next
-time we would make fewer and smaller diagrams, and test rules such as
-``Processing never uses Output'' automatically.
+Finally, time. We had little of it for the whole project, and it explains
+some of the choices above: we designed the interfaces for the steps we
+already had, and kept the single thread instead of adding the queue. Our project can surely be improved in
+many ways, but given the time we had, we are satisfied with the architecture
+we delivered.
 
 \end{document}
